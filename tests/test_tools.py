@@ -12,13 +12,13 @@ import xml.etree.ElementTree as ElementTree
 
 from gattuccino import palette, preferences as prefs, tools
 from gattuccino.desktop import Desktop
-from gattuccino.tools import bat, btop, claude_code, eza, fzf, ghostty, gnome_text_editor, is_ours, lazygit, ptyxis, starship
+from gattuccino.tools import bat, btop, claude_code, eza, fzf, ghostty, gnome_text_editor, is_ours, lazygit, lazyvim, ptyxis, starship
 
 from .support import FakeHome
 
 INTERFACE = "org.gnome.desktop.interface"
 ACCENT_SCHEMA = "org.gnome.shell.extensions.gattuccino-accent"
-COMMANDS = ("gsettings", "gnome-extensions", "flatpak", "gnome-shell", "glib-compile-schemas", "eza", "fzf", "btop", "ghostty", "ptyxis", "bat", "gnome-text-editor", "claude", "starship", "lazygit", "gdbus", "systemctl")
+COMMANDS = ("gsettings", "gnome-extensions", "flatpak", "gnome-shell", "glib-compile-schemas", "eza", "fzf", "btop", "ghostty", "ptyxis", "bat", "gnome-text-editor", "claude", "starship", "lazygit", "nvim", "gdbus", "systemctl")
 
 
 def read(path):
@@ -1030,3 +1030,74 @@ class LazygitTest(unittest.TestCase):
         self.configure("--no-tool-lazygit")
         self.assertFalse(os.path.exists(self.theme))
         self.assertFalse(os.path.exists(self.environment))
+
+
+class LazyVimTest(unittest.TestCase):
+    def setUp(self):
+        self.home = FakeHome(commands=COMMANDS)
+        self.addCleanup(self.home.close)
+        self.folder = f"{self.home.config}/nvim"
+        self.path = f"{self.folder}/lua/plugins/gattuccino.lua"
+        os.makedirs(f"{self.folder}/lua/plugins")
+        with open(f"{self.folder}/lazyvim.json", "w") as f:
+            f.write("{}\n")
+
+    def configure(self, *args):
+        return self.home.ok("configure", "--no-shell-theme", "--no-gtk-theme", *args)
+
+    def test_it_is_lazyvim_when_there_is_the_file_of_lazyvim(self):
+        desktop = Desktop(environment=self.home.env)
+        self.assertTrue(lazyvim.LazyVim().installed(desktop))
+        os.remove(f"{self.folder}/lazyvim.json")
+        self.assertFalse(lazyvim.LazyVim().installed(desktop))
+
+    def test_the_file_has_the_plugin_with_the_flavors_the_accent_and_the_colorscheme_of_the_plugin(self):
+        self.configure("--tool-lazyvim", "--flavor", "macchiato")
+        text = self.home.read(self.path)
+        self.assertTrue(text.startswith("-- gattuccino: lazyvim theme (flavor=latte and macchiato, accent=teal)\n"))
+        self.assertTrue(is_ours(self.path))
+        self.assertIn('background = { light = "latte", dark = "macchiato" }', text)
+        self.assertIn('flavour = "auto"', text)                          # the background of Neovim decides
+        self.assertIn("local accent = colors.teal", text)
+        for group in ("Cursor", "lCursor", "CursorIM", "TermCursor"):
+            self.assertIn(f"{group} = {{ fg = colors.base, bg = accent }}", text)
+        self.assertIn("CursorLineNr = { fg = accent }", text)
+        # not "catppuccin", which is a colorscheme of Neovim's own (Latte and Mocha only)
+        self.assertIn('pcall(vim.cmd.colorscheme, "catppuccin-nvim")', text)
+
+    def test_every_accent_is_a_color_of_the_plugin(self):
+        for accent in palette.ACCENTS:
+            self.assertIn(f"colors.{accent}\n", lazyvim.spec_text("mocha", accent))
+            self.assertIn(accent, palette.FLAVORS["mocha"])
+
+    def test_it_follows_the_accent_and_the_dark_flavor(self):
+        self.configure("--tool-lazyvim", "--flavor", "frappe")
+        self.home.set_setting(INTERFACE, "accent-color", "pink")
+        self.home.ok("sync")
+        text = self.home.read(self.path)
+        self.assertIn('dark = "frappe"', text)
+        self.assertIn("local accent = colors.pink", text)
+
+    def test_turning_it_off_takes_the_file_away_and_a_file_of_the_persons_own_is_put_back(self):
+        self.configure("--tool-lazyvim")
+        self.configure("--no-tool-lazyvim")
+        self.assertFalse(os.path.exists(self.path))
+        with open(self.path, "w") as f:
+            f.write("return {}\n")
+        out = self.configure("--tool-lazyvim")
+        self.assertIn("kept as gattuccino.lua.before-gattuccino", out)
+        self.configure("--no-tool-lazyvim")
+        self.assertEqual(self.home.read(self.path), "return {}\n")
+
+    def test_a_configuration_in_a_symlink_is_not_written_through_and_the_note_has_the_file(self):
+        dotfiles = f"{self.home.home}/dotfiles/nvim"
+        os.makedirs(f"{dotfiles}/lua/plugins")
+        shutil.copy(f"{self.folder}/lazyvim.json", dotfiles)
+        shutil.rmtree(self.folder)
+        os.symlink(dotfiles, self.folder)
+        out = self.configure("--tool-lazyvim")
+        self.assertEqual(os.listdir(f"{dotfiles}/lua/plugins"), [])
+        self.assertIn("is not written", out)
+        self.assertIn('"catppuccin/nvim"', out)                                # the content, to put there
+        self.configure("--no-tool-lazyvim")
+        self.assertEqual(os.listdir(f"{dotfiles}/lua/plugins"), [])
