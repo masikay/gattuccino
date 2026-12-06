@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ElementTree
 
 from gattuccino import palette, preferences as prefs, tools
 from gattuccino.desktop import Desktop
-from gattuccino.tools import bat, btop, claude_code, eza, fzf, ghostty, gnome_text_editor, is_ours, lazygit, lazyvim, ptyxis, starship
+from gattuccino.tools import bat, btop, claude_code, eza, fzf, ghostty, gnome_text_editor, is_ours, lazygit, lazyvim, papirus, ptyxis, starship
 
 from .support import FakeHome
 
@@ -1101,3 +1101,168 @@ class LazyVimTest(unittest.TestCase):
         self.assertIn('"catppuccin/nvim"', out)                                # the content, to put there
         self.configure("--no-tool-lazyvim")
         self.assertEqual(os.listdir(f"{dotfiles}/lua/plugins"), [])
+
+
+class PapirusTest(unittest.TestCase):
+    COLORS = ("cat-latte-teal", "cat-latte-pink", "cat-macchiato-pink", "cat-mocha-teal", "cat-mocha-blue")
+
+    def setUp(self):
+        self.home = FakeHome(commands=COMMANDS)
+        self.addCleanup(self.home.close)
+        self.system = f"{self.home.root}/usr/share/icons"
+        self.overlay = f"{self.home.data}/icons"
+        os.makedirs(f"{self.system}/Papirus")
+        for size in papirus.SIZES:
+            places = f"{self.system}/Papirus/{size}/places"
+            os.makedirs(places)
+            os.symlink(size, f"{self.system}/Papirus/{size}@2x")
+            for color in self.COLORS:
+                for name in (f"folder-{color}.svg", f"folder-{color}-documents.svg", f"user-{color}-home.svg",
+                             f"folder-{color}-image-people.svg"):
+                    with open(f"{places}/{name}", "w") as f:
+                        f.write(f"<svg>{name}</svg>")
+            os.symlink("folder-cat-mocha-blue.svg", f"{places}/folder.svg")   # what papirus-folders left
+            os.symlink("folder-cat-mocha-blue-image-people.svg", f"{places}/folder-image-people.svg")
+            # what the theme itself makes of them: a folder with no icon of its own (a hidden one, say) and Public
+            os.symlink("folder.svg", f"{places}/inode-directory.svg")
+            os.symlink("folder-image-people.svg", f"{places}/folder-publicshare.svg")
+            os.makedirs(f"{self.system}/Papirus/{size}/mimetypes")
+            os.symlink("../places/folder.svg", f"{self.system}/Papirus/{size}/mimetypes/inode-directory.svg")
+            with open(f"{places}/unrelated.svg", "w") as f:                    # not a folder: not touched
+                f.write("<svg/>")
+        self.index("Papirus")
+        # Papirus-Dark has its own folder for the small sizes, and links the others to Papirus
+        os.makedirs(f"{self.system}/Papirus-Dark")
+        self.index("Papirus-Dark")
+        for size in papirus.SIZES:
+            os.symlink(f"../Papirus/{size}", f"{self.system}/Papirus-Dark/{size}")
+        self.home.set_setting(INTERFACE, "icon-theme", "Papirus")
+
+    def index(self, theme):
+        with open(f"{self.system}/{theme}/index.theme", "w") as f:
+            f.write(f"[Icon Theme]\nName={theme}\n")
+
+    def configure(self, *args):
+        return self.home.ok("configure", "--no-shell-theme", "--no-gtk-theme", *args)
+
+    def target(self, theme, size, name):
+        return os.readlink(f"{self.overlay}/{theme}/{size}/places/{name}")
+
+    def test_it_needs_the_catppuccin_folders_in_papirus(self):
+        desktop = Desktop(environment=self.home.env)
+        self.assertTrue(papirus.Papirus().installed(desktop))
+        for size in papirus.SIZES:
+            for name in os.listdir(f"{self.system}/Papirus/{size}/places"):
+                if name.endswith("-documents.svg"):
+                    os.remove(f"{self.system}/Papirus/{size}/places/{name}")
+        self.assertFalse(papirus.Papirus().installed(desktop))
+        self.assertIn("Papirus with the Catppuccin folders is not installed", self.configure("--tool-papirus"))
+        self.assertFalse(os.path.exists(f"{self.overlay}/Papirus"))
+
+    def test_the_overlay_links_the_folders_of_the_flavor_and_accent_in_use_and_the_system_is_not_touched(self):
+        before = os.readlink(f"{self.system}/Papirus/48x48/places/folder.svg")
+        self.configure("--tool-papirus")                                    # Latte, teal
+        folder = f"{self.system}/Papirus/48x48/places"
+        self.assertEqual(self.target("Papirus", "48x48", "folder.svg"), f"{folder}/folder-cat-latte-teal.svg")
+        self.assertEqual(self.target("Papirus", "48x48", "folder-documents.svg"), f"{folder}/folder-cat-latte-teal-documents.svg")
+        self.assertEqual(self.target("Papirus", "22x22", "user-home.svg"), f"{self.system}/Papirus/22x22/places/user-cat-latte-teal-home.svg")
+        self.assertEqual(os.readlink(f"{self.system}/Papirus/48x48/places/folder.svg"), before)
+        self.assertTrue(os.path.islink(f"{self.overlay}/Papirus/48x48@2x"))    # the size at 2x is a link, as in the system
+        self.assertTrue(is_ours(f"{self.overlay}/Papirus/.gattuccino"))
+
+    def test_a_folder_that_has_no_icon_of_its_own_and_public_follow_too(self):
+        # Nautilus asks for inode-directory for a hidden folder or one such as repos, and folder-publicshare
+        # for Public, which the theme links to folder and to folder-image-people
+        self.configure("--tool-papirus")
+        for size in papirus.SIZES:
+            places = f"{self.overlay}/Papirus/{size}/places"
+            self.assertEqual(os.readlink(f"{places}/inode-directory.svg"), "folder.svg")   # as in the system
+            self.assertTrue(os.path.realpath(f"{places}/inode-directory.svg").endswith("folder-cat-latte-teal.svg"))
+            self.assertTrue(os.path.realpath(f"{places}/folder-publicshare.svg").endswith("folder-cat-latte-teal-image-people.svg"))
+            mimetype = f"{self.overlay}/Papirus/{size}/mimetypes/inode-directory.svg"
+            self.assertTrue(os.path.realpath(mimetype).endswith("folder-cat-latte-teal.svg"))
+
+    def test_papirus_dark_follows_through_the_links_of_the_system(self):
+        self.configure("--tool-papirus")
+        self.assertEqual(self.target("Papirus-Dark", "48x48", "folder.svg"),
+                         f"{self.system}/Papirus/48x48/places/folder-cat-latte-teal.svg")
+        self.assertFalse(os.path.exists(f"{self.overlay}/Papirus-Light"))      # not there: not made
+
+    def test_it_follows_the_style_and_the_accent(self):
+        self.configure("--tool-papirus", "--flavor", "macchiato")
+        self.home.set_setting(INTERFACE, "color-scheme", "prefer-dark")
+        self.home.set_setting(INTERFACE, "accent-color", "pink")
+        self.home.ok("sync")
+        self.assertEqual(self.target("Papirus", "32x32", "folder.svg"),
+                         f"{self.system}/Papirus/32x32/places/folder-cat-macchiato-pink.svg")
+        names = os.listdir(f"{self.overlay}/Papirus/32x32/places")
+        self.assertEqual(sorted(names), ["folder-documents.svg", "folder-image-people.svg", "folder-publicshare.svg",
+                                         "folder.svg", "inode-directory.svg", "user-home.svg"])   # none of the old color
+        self.assertNotIn("unrelated.svg", names)
+
+    def test_a_color_that_is_not_in_papirus_is_said_and_the_folders_are_left_as_they_are(self):
+        self.home.set_setting(INTERFACE, "color-scheme", "prefer-dark")
+        out = self.configure("--tool-papirus", "--flavor", "frappe")       # the fake Papirus has no frappe
+        self.assertIn("cat-frappe-teal is not among", out)
+        self.assertFalse(os.path.exists(f"{self.overlay}/Papirus"))
+
+    def test_turning_it_off_takes_the_overlay_away_and_what_is_yours_in_it_stays(self):
+        self.configure("--tool-papirus")
+        mine = f"{self.overlay}/Papirus/48x48/places/mine.svg"
+        with open(mine, "w") as f:
+            f.write("<svg/>")
+        self.configure("--no-tool-papirus")
+        self.assertTrue(os.path.exists(mine))
+        self.assertFalse(os.path.lexists(f"{self.overlay}/Papirus/48x48/places/folder.svg"))
+        self.assertFalse(os.path.exists(f"{self.overlay}/Papirus/.gattuccino"))
+        os.remove(mine)
+        self.configure("--tool-papirus")
+        self.configure("--no-tool-papirus")
+        self.assertFalse(os.path.exists(f"{self.overlay}/Papirus-Dark"))      # all of it gone, nothing left of it
+
+    def test_a_papirus_of_the_persons_own_in_their_folder_is_left_alone_and_said(self):
+        os.makedirs(f"{self.overlay}/Papirus-Dark/48x48")
+        out = self.configure("--tool-papirus")
+        self.assertIn("is yours", out)
+        self.assertEqual(os.listdir(f"{self.overlay}/Papirus-Dark/48x48"), [])
+        self.assertTrue(os.path.exists(f"{self.overlay}/Papirus/.gattuccino"))   # the other is made all the same
+
+    def sets(self):
+        return [line for line in self.home.log().splitlines() if "icon-theme" in line and "set" in line]
+
+    def test_the_applications_that_are_open_are_made_to_load_the_icons_again_once_the_folders_change(self):
+        # GTK looks at the folders of a theme only when asked for an icon: another icon theme for a moment does it
+        self.configure("--tool-papirus")
+        self.assertEqual(self.sets(), ["gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'",
+                                       "gsettings set org.gnome.desktop.interface icon-theme 'Papirus'"])
+        self.assertEqual(self.home.settings(INTERFACE, "icon-theme"), "Papirus")              # as it was
+
+        self.configure("--tool-papirus")                                                      # nothing changed: no flicker
+        self.assertEqual(len(self.sets()), 2)
+
+        self.home.set_setting(INTERFACE, "accent-color", "pink")
+        self.home.ok("sync")                                                                  # the accent changed
+        self.assertEqual(len(self.sets()), 4)
+        self.assertEqual(self.home.settings(INTERFACE, "icon-theme"), "Papirus")
+
+        self.configure("--no-tool-papirus")                                                   # and when it is turned off
+        self.assertEqual(len(self.sets()), 6)
+        self.assertEqual(self.home.settings(INTERFACE, "icon-theme"), "Papirus")
+
+    def test_the_icon_theme_in_use_is_never_left_changed_and_a_theme_that_is_not_papirus_is_not_touched(self):
+        self.home.set_setting(INTERFACE, "icon-theme", "Papirus-Dark")
+        self.configure("--tool-papirus")
+        self.assertEqual(self.sets()[0], "gsettings set org.gnome.desktop.interface icon-theme 'Papirus'")   # the other one
+        self.assertEqual(self.home.settings(INTERFACE, "icon-theme"), "Papirus-Dark")
+        count = len(self.sets())
+        self.home.set_setting(INTERFACE, "icon-theme", "Adwaita")
+        self.home.set_setting(INTERFACE, "accent-color", "pink")
+        self.home.ok("sync")
+        self.assertEqual(len(self.sets()), count)                                             # not asked to change it
+        self.assertEqual(self.home.settings(INTERFACE, "icon-theme"), "Adwaita")
+
+    def test_it_says_when_the_icon_theme_is_not_papirus(self):
+        self.home.set_setting(INTERFACE, "icon-theme", "Adwaita")
+        self.assertIn("Your icon theme is Adwaita", self.configure("--tool-papirus"))
+        self.home.set_setting(INTERFACE, "icon-theme", "Papirus-Dark")
+        self.assertNotIn("Your icon theme", self.configure("--tool-papirus"))
