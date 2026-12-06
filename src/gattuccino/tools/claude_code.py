@@ -41,7 +41,7 @@ def overrides(flavor: str, accent: str) -> dict:
     c = lambda name: palette.color(flavor, name).lower()  # noqa: E731
     base, text = c("base"), c("text")
     accent_color = c(accent)
-    shimmer = lambda color: mix(color, text, 0.3)  # noqa: E731
+    shimmer = lambda color: mix(color, "#ffffff", 0.45)  # noqa: E731   # the wave of the spinner: clearly lighter, as in the built-in themes
     tint = lambda color, share: mix(base, c(color), share)  # noqa: E731
 
     colors = {
