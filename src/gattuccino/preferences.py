@@ -193,6 +193,10 @@ SPECS = {
     "tool_claude_code": Spec(_boolean, "yes, no",
                              "Theme Claude Code with Catppuccin; it follows the flavor and the accent "
                              "(its brand color), and the style of the desktop"),
+    "tool_dircolors": Spec(_boolean, "yes, no",
+                           "Write ~/.dircolors with Catppuccin, the colors of ls and of the tools that read "
+                           "LS_COLORS (eza, fd, tree); folders are in the accent, and every new shell follows "
+                           "the flavor and the accent"),
     "tool_eza": Spec(_boolean, "yes, no",
                      "Theme eza, the ls replacement, with Catppuccin in its theme.yml; it follows the flavor "
                      "and the accent"),
@@ -269,7 +273,7 @@ GROUPS = (
                  "docked_panel_opacity")),
     ("Dock", ("dock_like_panel", "dock_radius", "show_apps_icon")),
     ("Blur", ("blur", "blur_radius", "blur_background", "blur_background_radius")),
-    ("Tools", ("tool_bat", "tool_btop", "tool_claude_code", "tool_eza", "tool_fzf", "tool_ghostty", "tool_gnome_text_editor", "tool_lazygit", "tool_lazyvim", "tool_papirus", "tool_ptyxis", "tool_starship")),
+    ("Tools", ("tool_bat", "tool_btop", "tool_claude_code", "tool_dircolors", "tool_eza", "tool_fzf", "tool_ghostty", "tool_gnome_text_editor", "tool_lazygit", "tool_lazyvim", "tool_papirus", "tool_ptyxis", "tool_starship")),
     ("Install", ("shell_theme", "gtk_theme", "flatpak", "shell_version")),
 )
 _CHOICES = {
@@ -351,6 +355,7 @@ class Preferences:
     tool_bat: bool = False
     tool_btop: bool = False
     tool_claude_code: bool = False
+    tool_dircolors: bool = False
     tool_eza: bool = False
     tool_fzf: bool = False
     tool_ghostty: bool = False

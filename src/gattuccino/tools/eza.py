@@ -8,7 +8,7 @@ under a first line of this project's.
 
 import os
 
-from . import DATA, Tool, header, remove_managed, write_managed
+from . import DATA, Tool, header, is_ours, remove_managed, write_managed
 
 THEMES = os.path.join(DATA, "eza", "themes")
 
@@ -43,6 +43,8 @@ class Eza(Tool):
         """eza gives LS_COLORS priority over its theme, kind by kind: where it says anything about
         folders, symlinks and the like, the theme is not what is shown (the accent is the color of
         folders). Fedora, for one, sets it in every shell."""
+        if is_ours(f"{context.desktop.home}/.dircolors"):
+            return   # the colors of the dircolors tool: the same Catppuccin, folders in the accent
         keys = {entry.split("=", 1)[0] for entry in context.desktop.environment.get("LS_COLORS", "").split(":")}
         overridden = [what for key, what in KINDS.items() if key in keys]
         if overridden:

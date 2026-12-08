@@ -149,9 +149,9 @@ def remove_managed(path: str):
 # --- The registry --------------------------------------------------------------
 
 def all_tools() -> list:
-    from . import (bat, btop, claude_code, eza, fzf, ghostty, gnome_text_editor, lazygit, lazyvim, papirus,
-                   ptyxis, starship)
-    return [bat.Bat(), btop.Btop(), claude_code.ClaudeCode(), eza.Eza(), fzf.Fzf(), ghostty.Ghostty(),
+    from . import (bat, btop, claude_code, dircolors, eza, fzf, ghostty, gnome_text_editor, lazygit, lazyvim,
+                   papirus, ptyxis, starship)
+    return [bat.Bat(), btop.Btop(), claude_code.ClaudeCode(), dircolors.Dircolors(), eza.Eza(), fzf.Fzf(), ghostty.Ghostty(),
             gnome_text_editor.GnomeTextEditor(), lazygit.Lazygit(), lazyvim.LazyVim(), papirus.Papirus(),
             ptyxis.Ptyxis(), starship.Starship()]
 

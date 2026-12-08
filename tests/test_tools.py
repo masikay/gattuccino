@@ -18,7 +18,7 @@ from .support import FakeHome
 
 INTERFACE = "org.gnome.desktop.interface"
 ACCENT_SCHEMA = "org.gnome.shell.extensions.gattuccino-accent"
-COMMANDS = ("gsettings", "gnome-extensions", "flatpak", "gnome-shell", "glib-compile-schemas", "eza", "fzf", "btop", "ghostty", "ptyxis", "bat", "gnome-text-editor", "claude", "starship", "lazygit", "nvim", "gdbus", "systemctl")
+COMMANDS = ("gsettings", "gnome-extensions", "flatpak", "gnome-shell", "glib-compile-schemas", "eza", "fzf", "btop", "ghostty", "ptyxis", "bat", "gnome-text-editor", "claude", "starship", "lazygit", "nvim", "dircolors", "gdbus", "systemctl")
 
 
 def read(path):
@@ -90,6 +90,63 @@ class RegistryTest(unittest.TestCase):
         self.assertTrue(tools.installed("flavor", desktop))   # anything that is not a tool
 
 
+class DircolorsTest(unittest.TestCase):
+    def setUp(self):
+        self.home = FakeHome(commands=COMMANDS)
+        self.addCleanup(self.home.close)
+        self.home.env["TERM"] = "xterm-256color"
+        self.path = f"{self.home.home}/.dircolors"
+
+    def configure(self, *args):
+        return self.home.ok("configure", "--no-shell-theme", "--no-gtk-theme", *args)
+
+    def ls_colors(self):
+        """What the real dircolors makes of the file, as a dict."""
+        real = shutil.which("dircolors", path="/usr/bin:/bin")
+        if real is None:
+            self.skipTest("dircolors is not installed")
+        out = subprocess.run([real, "-b", self.path], capture_output=True, text=True, check=True,
+                             env={"TERM": "xterm-256color"})
+        self.assertEqual(out.stderr, "")
+        value = out.stdout.split("'")[1]
+        return dict(entry.split("=", 1) for entry in value.split(":") if entry)
+
+    def test_folders_are_in_the_accent_of_the_flavor_in_use(self):
+        self.configure("--tool-dircolors")                 # light style: Latte; accent teal
+        self.assertTrue(self.home.read(self.path).startswith("# gattuccino: dircolors (flavor=latte, accent=teal)"))
+        colors = self.ls_colors()
+        self.assertEqual(colors["di"], "01;38;2;23;146;153")        # Latte teal, #179299
+        self.assertEqual(colors["ex"], "01;38;2;64;160;43")         # Latte green
+        self.assertIn("*.zip", colors)
+
+    def test_it_follows_the_style_and_the_accent(self):
+        self.configure("--tool-dircolors", "--flavor", "mocha")
+        self.home.set_setting(INTERFACE, "color-scheme", "prefer-dark")
+        self.home.set_setting(INTERFACE, "accent-color", "pink")
+        self.home.ok("sync")
+        self.assertIn("flavor=mocha, accent=pink", self.home.read(self.path))
+        self.assertEqual(self.ls_colors()["di"], "01;38;2;245;194;231")   # Mocha pink, #f5c2e7
+
+    def test_a_file_of_ones_own_is_kept_and_put_back(self):
+        with open(self.path, "w") as f:
+            f.write("DIR 01;34\n")
+        self.configure("--tool-dircolors")
+        self.assertEqual(self.home.read(f"{self.path}.before-gattuccino"), "DIR 01;34\n")
+        self.configure("--no-tool-dircolors")
+        self.assertEqual(self.home.read(self.path), "DIR 01;34\n")
+
+    def test_a_file_read_before_it_is_named(self):
+        with open(f"{self.home.home}/.dir_colors", "w") as f:
+            f.write("DIR 01;34\n")
+        out = self.configure("--tool-dircolors")
+        self.assertIn(".dir_colors is read before", out)
+
+    def test_eza_says_nothing_of_ls_colors_that_come_from_it(self):
+        self.home.env["LS_COLORS"] = "rs=0:di=01;38;2;23;146;153"
+        out = self.configure("--tool-dircolors", "--tool-eza")
+        self.assertNotIn("LS_COLORS is set in your shell", out)
+
+
 class EzaTest(unittest.TestCase):
     def setUp(self):
         self.home = FakeHome(commands=COMMANDS)
@@ -131,9 +188,9 @@ class EzaTest(unittest.TestCase):
 
     def test_it_says_nothing_when_ls_colors_has_nothing_to_say_about_what_the_theme_colors(self):
         self.home.env["LS_COLORS"] = "rs=0:*.tar=01;31"
-        self.assertNotIn("LS_COLORS", self.configure("--tool-eza"))
+        self.assertNotIn("LS_COLORS is set in your shell", self.configure("--tool-eza"))
         del self.home.env["LS_COLORS"]
-        self.assertNotIn("LS_COLORS", self.configure("--tool-eza"))
+        self.assertNotIn("LS_COLORS is set in your shell", self.configure("--tool-eza"))
 
     def test_a_fixed_accent_stays(self):
         self.configure("--tool-eza", "--accent", "peach")
