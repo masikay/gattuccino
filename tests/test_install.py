@@ -88,7 +88,8 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(home.read(f"{home.themes}/gattuccino-mocha-mauve/gnome-shell/gnome-shell.css"), before)
         self.assertEqual(home.read(home.flatpak_file).count("xdg-config/gtk-4.0"), 1)
         # the theme is selected again through "no theme", so that GNOME Shell reloads it
-        self.assertTrue(home.log().rstrip().endswith(
+        settings_log = "".join(line for line in home.log().splitlines(keepends=True) if not line.startswith("gdbus "))
+        self.assertTrue(settings_log.rstrip().endswith(
             "gsettings set org.gnome.shell.extensions.user-theme name ''\n"
             "gsettings set org.gnome.shell.extensions.user-theme name 'gattuccino-mocha-teal'"), home.log())
 

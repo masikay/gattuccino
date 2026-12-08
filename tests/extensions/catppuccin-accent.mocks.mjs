@@ -16,9 +16,9 @@ export const USER_THEME_DIR = `/home/u/.local/share/gnome-shell/extensions/${USE
 
 const handlers = new Map();
 let handlerNext = 0;
-function emitSignal(owner, signal) {
+function emitSignal(owner, signal, ...args) {
     for (const [o, s, callback] of [...handlers.values()])
-        if (o === owner && s === signal) callback();
+        if (o === owner && s === signal) callback(...args);
 }
 function emit(schema, key) { emitSignal(schema, `changed::${key}`); }
 export const handlerCount = () => handlers.size;
@@ -242,3 +242,21 @@ export const St = {
     },
 };
 globalThis.global = {stage: {}};
+// The applications, for the extension to hear one of them stop
+const APP_SYSTEM = {};
+export const Shell = {
+    AppState: {STOPPED: 0, STARTING: 1, RUNNING: 2},
+    AppSystem: {
+        get_default: () => ({
+            connect(signal, callback) {
+                const id = ++handlerNext;
+                handlers.set(id, [APP_SYSTEM, signal, callback]);
+                return id;
+            },
+            disconnect(id) { if (!handlers.delete(id)) throw new Error('unknown handler'); },
+        }),
+    },
+};
+export function appStateChanged(id, state) {
+    emitSignal(APP_SYSTEM, 'app-state-changed', {}, {get_id: () => id, state});
+}

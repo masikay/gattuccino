@@ -3,7 +3,7 @@ import {test} from 'node:test';
 
 import {loadExtension} from './load.mjs';
 import {
-    USER_THEME_DIR, dock, environment, files, spawned, handlerCount, loadCalls, loaded, pendingIdle, pickAccent,
+    USER_THEME_DIR, appStateChanged, dock, environment, files, spawned, handlerCount, loadCalls, loaded, pendingIdle, pickAccent,
     pickStyle, replaceTheme, resetLoadCalls, resetPrefs, setPref, settle,
     settings, switchTheme, written,
 } from './catppuccin-accent.mocks.mjs';
@@ -318,6 +318,21 @@ test('catppuccin accent', async t => {
         settle();
         assert.equal(background.style, '');
         assert.ok(container);
+    });
+
+    // Nautilus goes on running when its last window is closed; the sync ends it if its stylesheets are old
+    await t.test('runs gattuccino sync when the last window of Nautilus is closed', () => {
+        setPref('sync-command', '/home/u/gattuccino/gattuccino');
+        settle();
+        spawned.length = 0;
+        appStateChanged('org.gnome.Nautilus.desktop', 2);       // a window opened: nothing
+        appStateChanged('org.gnome.TextEditor.desktop', 0);     // another application: nothing
+        settle();
+        assert.deepEqual(spawned, []);
+        appStateChanged('org.gnome.Nautilus.desktop', 0);
+        settle();
+        assert.deepEqual(spawned, [['/home/u/gattuccino/gattuccino', 'sync']]);
+        spawned.length = 0;
     });
 
     // The tools in a terminal are themed by `gattuccino sync`, which reads the

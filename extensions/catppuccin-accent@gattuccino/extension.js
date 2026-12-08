@@ -1,5 +1,6 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -191,6 +192,14 @@ export default class CatppuccinAccentExtension extends Extension {
         this._themeChangedId = this._themeContext.connect('changed', () => this._queueDock());
         this._themeNameChangedId = this._userThemeSettings?.connect(
             'changed::name', () => this._queueDock()) ?? 0;
+        // Nautilus goes on running when its last window is closed, with the
+        // stylesheets it started with: `gattuccino sync` ends it when they are
+        // old, so it is asked again then.
+        this._appSystem = Shell.AppSystem.get_default();
+        this._appStateId = this._appSystem.connect('app-state-changed', (_system, app) => {
+            if (app.get_id() === 'org.gnome.Nautilus.desktop' && app.state === Shell.AppState.STOPPED)
+                this._queueTools();
+        });
         this._sync();
     }
 
@@ -206,6 +215,9 @@ export default class CatppuccinAccentExtension extends Extension {
         this._themeNameChangedId = 0;
         this._themeContext.disconnect(this._themeChangedId);
         this._themeChangedId = 0;
+        this._appSystem.disconnect(this._appStateId);
+        this._appStateId = 0;
+        this._appSystem = null;
         if (this._dockIdleId) {
             GLib.source_remove(this._dockIdleId);
             this._dockIdleId = 0;
@@ -236,7 +248,7 @@ export default class CatppuccinAccentExtension extends Extension {
     }
 
     // The tools in a terminal are themed by `gattuccino sync`, which reads the
-    // style and the accent for itself. It is asked once for however many changes
+    // style and the accent for itself (and ends a Nautilus left with old stylesheets). It is asked once for however many changes
     // there are in a moment: the accent and the style are often changed together.
     _queueTools() {
         if (this._toolsId)

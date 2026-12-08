@@ -12,7 +12,7 @@ import os
 import shutil
 import time
 
-from . import gtk_theme, live, palette, shell_theme, sources, tools
+from . import gtk_theme, live, nautilus, palette, shell_theme, sources, tools
 from .desktop import INTERFACE_SCHEMA, USER_THEME_SCHEMA, USER_THEME_UUID, Desktop
 from .preferences import AUTO, Preferences
 
@@ -389,8 +389,11 @@ def sync_tools(preferences: Preferences, desktop: Desktop, log=print, state=None
                notes, log, state)
     if own_state:
         _save_state(desktop, state)
+    # A Nautilus left running with no window has the stylesheets it started with
+    if preferences.gtk_theme:
+        nautilus.refresh(desktop)
     # The extension runs this only while there is something to do
-    live.set_sync_command(desktop, SCRIPT if tools.wanted(preferences) else "")
+    live.set_sync_command(desktop, SCRIPT if tools.wanted(preferences) or preferences.gtk_theme else "")
     return notes
 
 

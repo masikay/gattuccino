@@ -162,7 +162,7 @@ GNOME Settings offers nine accent colors, and GNOME Shell and libadwaita turn ea
 |---|---|---|---|---|---|---|---|---|---|
 | Catppuccin accent | blue | teal | green | yellow | peach | red | pink | mauve | lavender |
 
-A Shell theme cannot change its accent by itself, so nine themes are installed for each of the two flavors, one per accent, and the `catppuccin-accent` extension switches between them when you pick another accent. It also rewrites `gattuccino-accent.css` for applications, and the swatches in Settings show the Catppuccin colors.
+A Shell theme cannot change its accent by itself, so nine themes are installed for each of the two flavors, one per accent, and the `catppuccin-accent` extension switches between them when you pick another accent. It also rewrites `gattuccino-accent.css` for applications, and the swatches in Settings show the Catppuccin colors. GTK reads those stylesheets only when an application starts, so a window that is open keeps the colors it has until it is opened again. Nautilus goes on running when its last window is closed, and every window it opened after would have the old colors too: when the style or the accent changes, and when its last window is closed, `gattuccino sync` ends a Nautilus that has no window, started before the stylesheets changed, and is not copying files (it has read and written nothing on disk for half a second); it starts again, with the new colors, when it is next needed.
 
 - The Shell changes at once. Applications show the new accent the next time they are started.
 - The extension only switches between themes whose names differ by the flavor and accent at the end, and only rewrites the files this project wrote. Any other theme you select in User Themes is left alone.

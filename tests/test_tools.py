@@ -197,7 +197,9 @@ class EzaTest(unittest.TestCase):
         self.assertTrue(command.endswith("/gattuccino"), command)
         self.assertTrue(os.path.isfile(command))
 
-        self.home.ok("configure", "--no-tool-eza")
+        self.home.ok("configure", "--no-tool-eza")          # still wanted, for a Nautilus left with old stylesheets
+        self.assertTrue(self.home.settings(ACCENT_SCHEMA, "sync-command").endswith("/gattuccino"))
+        self.home.ok("configure", "--no-gtk-theme")
         self.assertEqual(self.home.settings(ACCENT_SCHEMA, "sync-command"), "")
 
     def test_nothing_is_written_for_a_tool_that_is_not_wanted(self):
